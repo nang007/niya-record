@@ -151,12 +151,6 @@
       will-change: transform, opacity, box-shadow;
     }
 
-    /* Cinema Ticket UI */
-    .cinema-ticket {
-      background-color: #C6C7B0;
-      color: #181A14;
-      position: relative;
-    /* Cinema Ticket UI (Black & White Minimal) */
     /* Cinema Ticket UI (Clean White Editorial) */
     .cinema-ticket {
       background-color: #FFFFFF;
@@ -379,6 +373,163 @@
       let pendingImportEntries = null;
       let toastTimer = null;
 
+      // Navigation & History State
+      let currentScreen = 'screen-calendar';
+      let isHandlingPopState = false;
+      let lastBackExitAttempt = 0;
+
+      function isModalOpen(id) {
+        const el = byId(id);
+        return Boolean(el && !el.classList.contains('hidden'));
+      }
+
+      function setModalOpen(id, open, pushHistory = true) {
+        const el = byId(id);
+        if (!el) return;
+        const alreadyOpen = !el.classList.contains('hidden');
+        if (open === alreadyOpen) return;
+
+        el.classList.toggle('hidden', !open);
+
+        if (open && pushHistory && !isHandlingPopState) {
+          history.pushState({ niyaModal: id, screen: currentScreen }, '', location.href);
+        }
+      }
+
+      function getCurrentNavState() {
+        return {
+          niyaView: currentScreen,
+          entryId: activeEntryId,
+          readerYear,
+          editorMode
+        };
+      }
+
+      function applyScreenDOM(screenId) {
+        currentScreen = screenId;
+        document.querySelectorAll('.app-screen').forEach(el => {
+          el.classList.toggle('active', el.id === screenId);
+        });
+      }
+
+      function showScreen(screenId, opts = {}) {
+        const { pushHistory = true, replaceHistory = false } = opts;
+        const changed = currentScreen !== screenId;
+        applyScreenDOM(screenId);
+
+        if (isHandlingPopState) return;
+        const state = getCurrentNavState();
+
+        if (replaceHistory) {
+          history.replaceState(state, '', location.href);
+        } else if (pushHistory && (changed || screenId === 'screen-editor')) {
+          history.pushState(state, '', location.href);
+        }
+      }
+
+      function goBackStep() {
+        if (isModalOpen('modal-restore-confirm')) {
+          pendingImportEntries = null;
+          setModalOpen('modal-restore-confirm', false, false);
+          if (history.state && history.state.niyaModal === 'modal-restore-confirm') {
+            history.back();
+          }
+          return;
+        }
+        if (isModalOpen('modal-backup')) {
+          setModalOpen('modal-backup', false, false);
+          if (history.state && history.state.niyaModal === 'modal-backup') {
+            history.back();
+          }
+          return;
+        }
+
+        if (currentScreen !== 'screen-calendar') {
+          history.back();
+          return;
+        }
+
+        const now = Date.now();
+        if (now - lastBackExitAttempt < 2000) {
+          history.back();
+        } else {
+          lastBackExitAttempt = now;
+          history.pushState(getCurrentNavState(), '', location.href);
+          showToast('한 번 더 뒤로가면 종료됩니다');
+        }
+      }
+
+      function initHistoryNavigation() {
+        const initialState = getCurrentNavState();
+        history.replaceState(initialState, '', location.href);
+        // Guard entry so the very first back gesture from home stays in the app
+        history.pushState(initialState, '', location.href);
+
+        window.addEventListener('popstate', (event) => {
+          isHandlingPopState = true;
+          try {
+            if (isModalOpen('modal-restore-confirm')) {
+              pendingImportEntries = null;
+              setModalOpen('modal-restore-confirm', false, false);
+              return;
+            }
+            if (isModalOpen('modal-backup')) {
+              setModalOpen('modal-backup', false, false);
+              return;
+            }
+
+            const state = event.state;
+            if (!state || !state.niyaView) {
+              applyScreenDOM('screen-calendar');
+              history.pushState(getCurrentNavState(), '', location.href);
+              showToast('한 번 더 뒤로가면 종료됩니다');
+              return;
+            }
+
+            const target = state.niyaView;
+            if (target === 'screen-calendar') {
+              renderCalendar();
+              applyScreenDOM('screen-calendar');
+            } else if (target === 'screen-archive') {
+              renderArchive();
+              applyScreenDOM('screen-archive');
+            } else if (target === 'screen-reader' && state.readerYear) {
+              readerYear = state.readerYear;
+              const yearEntries = entries
+                .filter(e => e.year === readerYear)
+                .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+              readerPages = [{
+                type: 'cover',
+                year: readerYear,
+                count: yearEntries.length,
+                photo: (yearEntries.find(e => e.photo) || {}).photo || ''
+              }];
+              yearEntries.forEach((item, i) => {
+                readerPages.push({ type: 'entry', item, no: String(i + 1).padStart(2, '0') });
+              });
+              readerIndex = 0;
+              const titleEl = byId('reader-title-label');
+              if (titleEl) titleEl.textContent = `ISSUE ${readerYear}`;
+              renderReaderPage(null);
+              applyScreenDOM('screen-reader');
+            } else if (target === 'screen-detail' && state.entryId) {
+              const exists = entries.some(e => e.id === state.entryId);
+              if (exists) {
+                openDetail(state.entryId, null, { pushHistory: false });
+              } else {
+                applyScreenDOM('screen-calendar');
+              }
+            } else if (target === 'screen-editor') {
+              applyScreenDOM('screen-editor');
+            } else {
+              applyScreenDOM('screen-calendar');
+            }
+          } finally {
+            isHandlingPopState = false;
+          }
+        });
+      }
+
       function showToast(message) {
         const toast = byId('toast-msg');
         if (!toast) return;
@@ -389,7 +540,7 @@
         toastTimer = setTimeout(() => {
           toast.classList.remove('opacity-100');
           toast.classList.add('opacity-0');
-        }, 2600);
+        }, 2200);
       }
 
       function updateBackupCount() {
@@ -424,6 +575,17 @@
         }
       }
 
+      function closeModalsAfterRestore() {
+        const hadConfirm = isModalOpen('modal-restore-confirm');
+        const hadBackup = isModalOpen('modal-backup');
+        setModalOpen('modal-restore-confirm', false, false);
+        setModalOpen('modal-backup', false, false);
+        const popCount = (hadConfirm ? 1 : 0) + (hadBackup ? 1 : 0);
+        if (popCount > 0 && history.state && history.state.niyaModal) {
+          history.go(-popCount);
+        }
+      }
+
       function applyImport(mode) {
         if (!Array.isArray(pendingImportEntries)) return;
         if (mode === 'replace') {
@@ -441,8 +603,7 @@
         renderCalendar();
         renderArchive();
         updateBackupCount();
-        byId('modal-restore-confirm')?.classList.add('hidden');
-        byId('modal-backup')?.classList.add('hidden');
+        closeModalsAfterRestore();
         showToast(`${restoredCount}개의 기록을 복원했습니다`);
       }
 
@@ -461,12 +622,6 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
         } catch (e) {}
-      }
-
-      function showScreen(screenId) {
-        document.querySelectorAll('.app-screen').forEach(el => {
-          el.classList.toggle('active', el.id === screenId);
-        });
       }
 
       function rollYear(nextYear) {
@@ -560,7 +715,7 @@
         });
       }
 
-      function openDetail(id, flipDir = null) {
+      function openDetail(id, flipDir = null, opts = {}) {
         const idx = entries.findIndex(e => e.id === id);
         if (idx === -1) return;
         const item = entries[idx];
@@ -602,7 +757,7 @@
           card.classList.add(flipDir === 'next' ? 'page-enter-next' : 'page-enter-prev');
         } else {
           card.classList.remove('visible');
-          showScreen('screen-detail');
+          showScreen('screen-detail', opts);
           requestAnimationFrame(() => card.classList.add('visible'));
         }
       }
@@ -687,276 +842,4 @@
 
         if (page.type === 'cover') {
           const coverImg = page.photo
-            ? `<img src="${page.photo}" alt="${page.year}" class="w-full h-full object-cover" />`
-            : `<div class="w-full h-full bg-[#F5F5F5]"></div>`;
-          pageEl.innerHTML = `
-            <div class="w-full h-full flex flex-col bg-white">
-              <div class="p-5 border-b border-[#111111]">
-                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#666666] mb-1">ANNUAL EDITION</p>
-                <h2 class="text-[40px] font-black tracking-[-0.04em] leading-none text-[#111111]">${page.year}</h2>
-              </div>
-              <div class="flex-1 overflow-hidden bg-[#F5F5F5]">${coverImg}</div>
-              <div class="px-5 py-3 border-t border-[#111111] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.1em]">
-                <span>NIYA RECORD</span>
-                <span>${page.count} ENTRIES</span>
-              </div>
-            </div>
-          `;
-        } else {
-          const item = page.item;
-          const photoHtml = item.photo
-            ? `<img src="${item.photo}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" />`
-            : `<div class="w-full h-full bg-[#F5F5F5] flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-[#999999]">NO PHOTO</div>`;
-          pageEl.innerHTML = `
-            <div class="w-full h-full flex flex-col bg-white overflow-y-auto no-scrollbar p-4">
-              <div class="pb-3 border-b border-[#111111]">
-                <h3 class="text-[22px] font-black uppercase leading-[1.1] tracking-[-0.03em] text-[#111111]">${escapeHtml(item.title)}</h3>
-              </div>
-              <div class="w-full aspect-[4/3] bg-[#F5F5F5] overflow-hidden border-b border-[#111111] shrink-0">
-                ${photoHtml}
-              </div>
-              <div class="flex items-center justify-between py-2 border-b border-[#111111] text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] shrink-0">
-                <span>NO. ${page.no}</span>
-                <span class="tabular-nums">${item.year}.${escapeHtml(item.date)}</span>
-              </div>
-              <div class="pt-4 pb-4 flex-1">
-                <p class="text-[13px] leading-[1.65] text-[#222222] whitespace-pre-line">${escapeHtml(item.body)}</p>
-              </div>
-            </div>
-          `;
-        }
-
-        pageEl.classList.remove('page-enter-next', 'page-enter-prev');
-        if (flipDir === 'next' || flipDir === 'prev') {
-          void pageEl.offsetWidth;
-          pageEl.classList.add(flipDir === 'next' ? 'page-enter-next' : 'page-enter-prev');
-        }
-      }
-
-      function stepReader(delta) {
-        const nextIdx = readerIndex + delta;
-        if (nextIdx < 0 || nextIdx >= readerPages.length) return;
-        readerIndex = nextIdx;
-        renderReaderPage(delta > 0 ? 'next' : 'prev');
-      }
-
-      function openEditor(mode, id = null) {
-        editorMode = mode;
-        const delBtn = byId('btn-editor-delete');
-        const preview = byId('editor-photo-preview');
-        const placeholder = byId('editor-photo-placeholder');
-        const hint = byId('editor-photo-change-hint');
-
-        const now = new Date();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-
-        if (mode === 'edit' && id) {
-          const item = entries.find(e => e.id === id);
-          if (!item) return;
-          activeEntryId = id;
-          byId('input-year').value = item.year;
-          byId('input-date').value = item.date;
-          byId('input-title').value = item.title;
-          byId('input-body').value = item.body;
-          currentPhotoData = item.photo || '';
-          if (delBtn) delBtn.classList.remove('hidden');
-        } else {
-          activeEntryId = null;
-          byId('input-year').value = now.getFullYear();
-          byId('input-date').value = `${mm}.${dd}`;
-          byId('input-title').value = '';
-          byId('input-body').value = '';
-          currentPhotoData = '';
-          if (delBtn) delBtn.classList.add('hidden');
-        }
-
-        if (currentPhotoData) {
-          preview.src = currentPhotoData;
-          preview.classList.remove('hidden');
-          placeholder.classList.add('hidden');
-          hint.classList.remove('hidden');
-        } else {
-          preview.src = '';
-          preview.classList.add('hidden');
-          placeholder.classList.remove('hidden');
-          hint.classList.add('hidden');
-        }
-
-        showScreen('screen-editor');
-      }
-
-      function bindYearScrollSync() {
-        const scroller = byId('calendar-scroll');
-        if (!scroller) return;
-        scroller.addEventListener('scroll', () => {
-          const cells = scroller.querySelectorAll('.record-cell');
-          const topBound = scroller.getBoundingClientRect().top + 40;
-          for (const cell of cells) {
-            const rect = cell.getBoundingClientRect();
-            if (rect.bottom > topBound) {
-              const yr = Number(cell.dataset.year);
-              if (yr && yr !== currentYear) rollYear(yr);
-              break;
-            }
-          }
-        }, { passive: true });
-      }
-
-      function bindSwipe(el, onLeft, onRight) {
-        if (!el) return;
-        let startX = 0;
-        let startY = 0;
-        el.addEventListener('touchstart', (e) => {
-          if (!e.touches.length) return;
-          startX = e.touches[0].clientX;
-          startY = e.touches[0].clientY;
-        }, { passive: true });
-        el.addEventListener('touchend', (e) => {
-          if (!e.changedTouches.length) return;
-          const dx = e.changedTouches[0].clientX - startX;
-          const dy = e.changedTouches[0].clientY - startY;
-          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-            if (dx < 0) onLeft();
-            else onRight();
-          }
-        }, { passive: true });
-      }
-
-      function bindEvents() {
-        byId('btn-open-backup')?.addEventListener('click', () => {
-          updateBackupCount();
-          byId('modal-backup')?.classList.remove('hidden');
-        });
-        byId('btn-backup-close')?.addEventListener('click', () => {
-          byId('modal-backup')?.classList.add('hidden');
-        });
-        byId('modal-backup')?.addEventListener('click', (e) => {
-          if (e.target === byId('modal-backup')) byId('modal-backup').classList.add('hidden');
-        });
-        byId('btn-export-json')?.addEventListener('click', exportBackup);
-        byId('btn-import-json')?.addEventListener('click', () => {
-          const fileInput = byId('input-import-file');
-          if (fileInput) {
-            fileInput.value = '';
-            fileInput.click();
-          }
-        });
-        byId('input-import-file')?.addEventListener('change', (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            try {
-              const parsed = JSON.parse(ev.target.result);
-              const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.entries) ? parsed.entries : null);
-              if (!list) {
-                showToast('올바른 백업 파일이 아닙니다');
-                return;
-              }
-              pendingImportEntries = list.filter(item => item && typeof item === 'object' && item.title);
-              const msgEl = byId('restore-confirm-text');
-              if (msgEl) msgEl.textContent = `파일에서 ${pendingImportEntries.length}개의 기록을 찾았습니다. 어떻게 적용할까요?`;
-              byId('modal-restore-confirm')?.classList.remove('hidden');
-            } catch (err) {
-              showToast('파일을 읽을 수 없습니다');
-            }
-          };
-          reader.readAsText(file);
-        });
-        byId('btn-restore-merge')?.addEventListener('click', () => applyImport('merge'));
-        byId('btn-restore-replace')?.addEventListener('click', () => applyImport('replace'));
-        byId('btn-restore-cancel')?.addEventListener('click', () => {
-          pendingImportEntries = null;
-          byId('modal-restore-confirm')?.classList.add('hidden');
-        });
-        byId('btn-add-record')?.addEventListener('click', () => openEditor('create'));
-        byId('btn-open-archive')?.addEventListener('click', () => {
-          renderArchive();
-          showScreen('screen-archive');
-        });
-        byId('btn-archive-back')?.addEventListener('click', () => showScreen('screen-calendar'));
-        byId('btn-reader-back')?.addEventListener('click', () => {
-          renderArchive();
-          showScreen('screen-archive');
-        });
-        byId('btn-detail-back')?.addEventListener('click', () => showScreen('screen-calendar'));
-        byId('btn-detail-edit')?.addEventListener('click', () => {
-          if (activeEntryId) openEditor('edit', activeEntryId);
-        });
-        byId('btn-editor-close')?.addEventListener('click', () => {
-          if (editorMode === 'edit' && activeEntryId) showScreen('screen-detail');
-          else showScreen('screen-calendar');
-        });
-
-        byId('btn-editor-delete')?.addEventListener('click', () => {
-          if (!activeEntryId) return;
-          entries = entries.filter(e => e.id !== activeEntryId);
-          saveEntries();
-          renderCalendar();
-          showScreen('screen-calendar');
-        });
-
-        byId('input-photo-file')?.addEventListener('change', (e) => {
-          const file = e.target.files && e.target.files[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            currentPhotoData = ev.target.result;
-            const preview = byId('editor-photo-preview');
-            preview.src = currentPhotoData;
-            preview.classList.remove('hidden');
-            byId('editor-photo-placeholder').classList.add('hidden');
-            byId('editor-photo-change-hint').classList.remove('hidden');
-          };
-          reader.readAsDataURL(file);
-        });
-
-        byId('editor-form')?.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const year = Number(byId('input-year').value) || new Date().getFullYear();
-          const date = (byId('input-date').value || '').trim() || '01.01';
-          const title = (byId('input-title').value || '').trim();
-          const body = (byId('input-body').value || '').trim();
-          if (!title) return;
-
-          if (editorMode === 'edit' && activeEntryId) {
-            const idx = entries.findIndex(item => item.id === activeEntryId);
-            if (idx !== -1) {
-              entries[idx] = { ...entries[idx], year, date, title, body, photo: currentPhotoData };
-            }
-            saveEntries();
-            renderCalendar();
-            openDetail(activeEntryId);
-          } else {
-            const newItem = {
-              id: 'rec_' + Date.now(),
-              year,
-              date,
-              title,
-              body,
-              photo: currentPhotoData
-            };
-            entries.unshift(newItem);
-            saveEntries();
-            renderCalendar();
-            showScreen('screen-calendar');
-          }
-        });
-
-        bindSwipe(byId('detail-canvas'), () => stepDetail(1), () => stepDetail(-1));
-        bindSwipe(byId('reader-stage'), () => stepReader(1), () => stepReader(-1));
-        bindYearScrollSync();
-      }
-
-      renderCalendar();
-      bindEvents();
-    })();
-  </script>
-  <script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js');
-  }
-</script>
-</body>
-</html>
+            
