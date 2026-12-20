@@ -1,0 +1,958 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NIYA RECORD</title>
+  <!-- Home Screen Web App Settings (iOS / Android) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NIYA RECORD" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%23111111'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFFFFF' font-family='Helvetica,Arial,sans-serif' font-size='96' font-weight='900'%3EN%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%23111111'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23FFFFFF' font-family='Helvetica,Arial,sans-serif' font-size='96' font-weight='900'%3EN%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=Playfair+Display:ital,wght@0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #FFFFFF; color: #111111;
+      overflow: hidden;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Slot-machine Year Roll */
+    #header-year {
+      position: relative;
+      display: inline-block;
+      height: 24px;
+      line-height: 24px;
+      overflow: hidden;
+      min-width: 56px;
+    }
+    .year-digit {
+      display: block;
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+    }
+
+    /* Screen Transitions */
+    .app-screen {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      background: #FFFFFF;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 1;
+    }
+    .app-screen.active { opacity: 1; pointer-events: auto; z-index: 10; }
+
+    /* 3-Column Swiss Editorial Grid Borders */
+    #calendar-grid > div {
+      border-right: 1px solid #111111;
+      border-bottom: 1px solid #111111;
+    }
+    #calendar-grid > div.grid-cell-right-edge,
+    #calendar-grid > div.grid-featured {
+      border-right: none;
+    }
+
+    /* Staggered Detail Fade-in */
+    .detail-fade {
+      opacity: 0; transform: translateY(14px);
+      transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .detail-fade.visible { opacity: 1; transform: translateY(0); }
+
+    /* Magazine Book Cover Shadow & Spine */
+    .mag-book {
+      position: relative;
+      box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s ease;
+    }
+    .mag-book::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0; width: 6px;
+      background: linear-gradient(90deg, rgba(0,0,0,0.22) 0%, rgba(255,255,255,0.25) 50%, rgba(0,0,0,0.08) 100%);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .mag-book:active {
+      transform: scale(0.97);
+    }
+
+    /* Magazine Reader Page Transition */
+    #reader-stage {
+      perspective: 1400px;
+    }
+    #reader-page {
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      will-change: transform, opacity, box-shadow;
+    }
+    @keyframes pageFlipInNext {
+      0% {
+        opacity: 0.4;
+        transform-origin: left center;
+        transform: rotateY(10deg) translateX(12px);
+      }
+      100% {
+        opacity: 1;
+        transform-origin: left center;
+        transform: rotateY(0deg) translateX(0);
+      }
+    }
+    @keyframes pageFlipInPrev {
+      0% {
+        opacity: 0.4;
+        transform-origin: right center;
+        transform: rotateY(-10deg) translateX(-12px);
+      }
+      100% {
+        opacity: 1;
+        transform-origin: right center;
+        transform: rotateY(0deg) translateX(0);
+      }
+    }
+    .page-enter-next { animation: pageFlipInNext 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .page-enter-prev { animation: pageFlipInPrev 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    /* Stepped Cutout Frame for Detail Poster */
+    .poster-cutout-frame {
+      clip-path: polygon(
+        0% 10%, 16% 10%, 16% 4%, 44% 4%, 44% 0%, 100% 0%,
+        100% 100%, 72% 100%, 72% 95%, 18% 95%, 18% 100%, 0% 100%
+      );
+    }
+
+    /* Editorial Serif for Hierarchy Detail Poster */
+    .font-serif-editorial {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    /* Detail Screen 3D Book Page Flip */
+    #detail-canvas {
+      perspective: 1400px;
+    }
+    #detail-page-card {
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      will-change: transform, opacity, box-shadow;
+    }
+
+    /* Cinema Ticket UI */
+    .cinema-ticket {
+      background-color: #C6C7B0;
+      color: #181A14;
+      position: relative;
+    /* Cinema Ticket UI (Black & White Minimal) */
+    /* Cinema Ticket UI (Clean White Editorial) */
+    .cinema-ticket {
+      background-color: #FFFFFF;
+      color: #111111;
+      position: relative;
+      border: 1px solid #111111;
+    }
+  </style>
+</head>
+<body class="bg-white text-[#111111] select-none">
+  <main class="relative w-full max-w-[430px] h-full mx-auto bg-white overflow-hidden">
+
+    <!-- ==================== 1. CALENDAR SCREEN (MAIN 3-COL GRID) ==================== -->
+    <section id="screen-calendar" class="app-screen active pt-8 bg-white">
+      <header class="shrink-0 flex items-center justify-between px-4 pb-3 border-b border-[#111111] bg-white">
+        <div id="header-year" class="text-[18px] font-black tracking-[-0.03em] text-[#111111]">
+          <span class="year-digit">2027</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-open-backup" class="w-8 h-8 flex items-center justify-center rounded-full text-[#111111] hover:bg-black/5 transition" aria-label="Backup & Restore" title="백업 / 복원">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+          </button>
+          <button id="btn-open-archive" class="w-8 h-8 flex items-center justify-center rounded-full text-[#111111] hover:bg-black/5 transition" aria-label="Archive">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="5" rx="1"/>
+              <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/>
+              <path d="M10 13h4"/>
+            </svg>
+          </button>
+          <button id="btn-add-record" class="w-8 h-8 flex items-center justify-center rounded-full text-[#111111] hover:bg-black/5 transition" aria-label="Add Record">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Magazine Grid -->
+      <div id="calendar-scroll" class="flex-1 overflow-y-auto no-scrollbar">
+        <div class="px-4 py-4 border-b border-[#111111]">
+          <h1 class="text-[28px] font-black tracking-[-0.04em] leading-none text-[#111111]">NIYA RECORD</h1>
+        </div>
+        <div id="calendar-grid" class="grid grid-cols-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. DETAIL SCREEN ==================== -->
+    <section id="screen-detail" class="app-screen bg-white">
+      <header id="detail-header" class="relative z-20 shrink-0 flex items-center justify-between px-4 pt-8 pb-4 border-b border-[#111111] bg-white text-[#111111]">
+        <button id="btn-detail-back" class="flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-wider text-[#111111] hover:opacity-60 transition">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 18l-6-6 6-6"/></svg>
+          Back
+        </button>
+        <span id="detail-date-label" class="absolute left-1/2 -translate-x-1/2 text-[12px] font-medium tracking-[0.06em] text-[#111111] pointer-events-none">2027 · 12.21</span>
+        <button id="btn-detail-edit" class="text-[12px] font-medium uppercase tracking-wider text-[#111111] hover:opacity-60 transition">Edit</button>
+      </header>
+
+      <div id="detail-canvas" class="relative z-10 flex-1 overflow-y-auto no-scrollbar bg-white px-4 py-5 flex flex-col">
+        <div id="detail-page-card" class="detail-fade w-full flex-1 flex flex-col"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. ARCHIVE SCREEN (YEARLY MAGAZINE SHELF) ==================== -->
+    <section id="screen-archive" class="app-screen pt-8 bg-white">
+      <header class="shrink-0 flex items-center justify-between px-4 pb-4 border-b border-[#111111] bg-white">
+        <button id="btn-archive-back" class="flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-wider text-[#111111] hover:opacity-60 transition">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 18l-6-6 6-6"/></svg>
+          Back
+        </button>
+        <span class="text-[13px] font-bold uppercase tracking-[0.08em]">MAGAZINE ARCHIVE</span>
+        <span id="archive-count" class="text-[12px] font-medium text-[#666666]">03</span>
+      </header>
+      <div id="archive-list" class="flex-1 overflow-y-auto no-scrollbar px-4 py-5 bg-white grid grid-cols-2 gap-x-4 gap-y-6 content-start"></div>
+    </section>
+
+    <!-- ==================== 3.5. MAGAZINE READER (PAGE FLIP) ==================== -->
+    <section id="screen-reader" class="app-screen pt-8 bg-white">
+      <header class="shrink-0 flex items-center justify-between px-4 pb-4 border-b border-[#111111] bg-white">
+        <button id="btn-reader-back" class="flex items-center gap-1.5 text-[12px] font-medium uppercase tracking-wider text-[#111111] hover:opacity-60 transition">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 18l-6-6 6-6"/></svg>
+          Shelf
+        </button>
+        <span id="reader-title-label" class="text-[12px] font-black uppercase tracking-[0.1em] text-[#111111]">ISSUE 2027</span>
+        <span id="reader-page-indicator" class="text-[12px] font-medium text-[#666666] tabular-nums">1 / 6</span>
+      </header>
+
+      <!-- Magazine Spread / Single Page Container -->
+      <div id="reader-stage" class="relative flex-1 flex items-center justify-center p-4 bg-white overflow-hidden select-none">
+        <div id="reader-page" class="w-full h-full max-h-[640px] bg-white border border-[#111111] flex flex-col overflow-hidden"></div>
+      </div>
+
+      <!-- Bottom Page Controls -->
+      <footer class="shrink-0 flex items-center justify-center px-5 py-4 bg-white border-t border-[#111111]">
+        <div class="w-full h-[2px] bg-[#E5E5E5] overflow-hidden">
+          <div id="reader-progress" class="h-full bg-[#111111] transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ==================== 4. WYSIWYG FULL-SCREEN EDITOR ==================== -->
+    <section id="screen-editor" class="app-screen">
+      <form id="editor-form" class="flex-1 overflow-y-auto no-scrollbar flex flex-col bg-white">
+        <!-- Sticky Top Nav matching Detail View -->
+        <header class="sticky top-0 z-20 flex items-center justify-between px-4 py-4 bg-white/95 backdrop-blur-sm border-b border-[#111111]">
+          <button id="btn-editor-close" type="button" class="text-[12px] font-medium uppercase tracking-wider text-[#666666] hover:text-[#111111] transition">Cancel</button>
+          <div class="flex items-center gap-1">
+            <input id="input-date" type="text" placeholder="12.21" maxlength="5" class="w-12 text-center text-[12px] font-bold tracking-tight text-[#111111] bg-transparent border-b border-dashed border-[#CCCCCC] focus:border-[#111111] focus:outline-none" />
+          </div>
+          <div class="flex items-center gap-3">
+            <button id="btn-editor-delete" type="button" class="hidden text-[12px] font-medium uppercase tracking-wider text-[#CC3333] hover:opacity-70 transition">Del</button>
+            <button type="submit" class="text-[12px] font-bold uppercase tracking-wider text-[#111111] hover:opacity-60 transition">Save</button>
+          </div>
+        </header>
+
+        <!-- Tappable Hero Photo Frame (Gallery Upload) -->
+        <label for="input-photo-file" class="relative block w-full aspect-[4/5] bg-[#F4F4F4] overflow-hidden border-b border-[#111111] cursor-pointer group">
+          <img id="editor-photo-preview" src="" alt="Preview" class="hidden w-full h-full object-cover" />
+          <div id="editor-photo-placeholder" class="w-full h-full flex flex-col items-center justify-center gap-2 text-[#777777]">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+            <span class="text-[11px] font-bold uppercase tracking-[0.12em]">Tap to add photo</span>
+          </div>
+          <div id="editor-photo-change-hint" class="hidden absolute bottom-3 right-3 px-2.5 py-1 bg-white/90 border border-[#111111] text-[10px] font-bold uppercase tracking-wider text-[#111111]">
+            Change Photo
+          </div>
+          <input id="input-photo-file" type="file" accept="image/*" class="hidden" />
+        </label>
+
+        <!-- Editorial Copy Inputs matching Detail View -->
+        <div class="p-5 flex-1 flex flex-col gap-3">
+          <div class="flex items-center gap-2">
+            <input id="input-year" type="number" placeholder="2026" class="w-16 text-[11px] font-bold uppercase tracking-[0.08em] text-[#666666] bg-transparent border-b border-dashed border-[#CCCCCC] focus:border-[#111111] focus:outline-none" />
+          </div>
+          <input id="input-title" type="text" placeholder="HEADLINE" required class="w-full text-[24px] font-bold uppercase leading-[1.15] tracking-[-0.02em] text-[#111111] bg-transparent border-none focus:outline-none placeholder:text-[#CCCCCC]" />
+          <textarea id="input-body" rows="6" placeholder="Write your daily note here..." class="w-full flex-1 text-[14px] leading-[1.65] text-[#333333] bg-transparent border-none resize-none focus:outline-none placeholder:text-[#BBBBBB]"></textarea>
+        </div>
+      </form>
+    </section>
+
+    <!-- ==================== 5. BACKUP / RESTORE MODAL ==================== -->
+    <div id="modal-backup" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div class="w-full max-w-[360px] bg-white border border-[#111111] flex flex-col">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-[#111111]">
+          <span class="text-[12px] font-black uppercase tracking-[0.1em] text-[#111111]">DATA BACKUP</span>
+          <button id="btn-backup-close" type="button" class="text-[12px] font-medium uppercase tracking-wider text-[#666666] hover:text-[#111111] transition">Close</button>
+        </div>
+        <div class="px-4 py-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between text-[12px] pb-3 border-b border-[#E5E5E5]">
+            <span class="text-[#666666]">저장된 기록</span>
+            <span id="backup-record-count" class="font-bold tabular-nums text-[#111111]">0개</span>
+          </div>
+          <p class="text-[12px] leading-[1.6] text-[#555555]">
+            일기와 사진을 하나의 <strong>JSON 파일</strong>로 내보내 갤럭시 <strong>내 파일</strong>이나 구글 드라이브에 보관하세요.
+          </p>
+          <div class="flex flex-col gap-2.5 pt-1">
+            <button id="btn-export-json" type="button" class="w-full py-3 bg-[#111111] text-white text-[12px] font-bold uppercase tracking-[0.08em] hover:opacity-85 transition">
+              백업 파일 저장 (Export)
+            </button>
+            <button id="btn-import-json" type="button" class="w-full py-3 bg-white text-[#111111] border border-[#111111] text-[12px] font-bold uppercase tracking-[0.08em] hover:bg-black/5 transition">
+              백업 파일 불러오기 (Import)
+            </button>
+            <input id="input-import-file" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 6. RESTORE MODE CONFIRM MODAL ==================== -->
+    <div id="modal-restore-confirm" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+      <div class="w-full max-w-[340px] bg-white border border-[#111111] flex flex-col">
+        <div class="px-4 py-3 border-b border-[#111111]">
+          <span class="text-[12px] font-black uppercase tracking-[0.1em] text-[#111111]">RESTORE OPTIONS</span>
+        </div>
+        <div class="px-4 py-5 flex flex-col gap-4">
+          <p id="restore-confirm-text" class="text-[13px] leading-[1.6] text-[#222222]">
+            불러온 기록을 어떻게 적용할까요?
+          </p>
+          <div class="flex flex-col gap-2">
+            <button id="btn-restore-merge" type="button" class="w-full py-2.5 bg-[#111111] text-white text-[12px] font-bold uppercase tracking-[0.06em] hover:opacity-85 transition">
+              기존 기록에 병합 (Merge)
+            </button>
+            <button id="btn-restore-replace" type="button" class="w-full py-2.5 bg-white text-[#111111] border border-[#111111] text-[12px] font-bold uppercase tracking-[0.06em] hover:bg-black/5 transition">
+              전체 덮어쓰기 (Replace)
+            </button>
+            <button id="btn-restore-cancel" type="button" class="w-full py-2 text-[11px] font-medium uppercase tracking-wider text-[#666666] hover:text-[#111111] transition">
+              취소
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 7. TOAST STATUS MESSAGE ==================== -->
+    <div id="toast-msg" class="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 bg-[#111111] text-white text-[12px] font-medium tracking-wide opacity-0 transition-opacity duration-200 whitespace-nowrap"></div>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'daily_record_editorial_v9';
+      const byId = (id) => document.getElementById(id);
+
+      const DEFAULT_ENTRIES = [];
+
+      let entries = loadEntries();
+      let currentYear = new Date().getFullYear();
+      let activeEntryId = null;
+      let editorMode = 'create';
+      let currentPhotoData = '';
+      let readerYear = null;
+      let readerPages = [];
+      let readerIndex = 0;
+      let pendingImportEntries = null;
+      let toastTimer = null;
+
+      function showToast(message) {
+        const toast = byId('toast-msg');
+        if (!toast) return;
+        toast.textContent = message;
+        toast.classList.remove('opacity-0');
+        toast.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('opacity-100');
+          toast.classList.add('opacity-0');
+        }, 2600);
+      }
+
+      function updateBackupCount() {
+        const countEl = byId('backup-record-count');
+        if (countEl) countEl.textContent = `${entries.length}개`;
+      }
+
+      function exportBackup() {
+        try {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const payload = {
+            app: 'NIYA RECORD',
+            version: 1,
+            exportedAt: now.toISOString(),
+            entries
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `niya-record-backup-${yyyy}-${mm}-${dd}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('백업 파일이 저장되었습니다');
+        } catch (err) {
+          showToast('백업 저장에 실패했습니다');
+        }
+      }
+
+      function applyImport(mode) {
+        if (!Array.isArray(pendingImportEntries)) return;
+        if (mode === 'replace') {
+          entries = pendingImportEntries.slice();
+        } else {
+          const existingMap = new Map(entries.map(item => [item.id, item]));
+          pendingImportEntries.forEach(item => {
+            if (item && item.id) existingMap.set(item.id, item);
+          });
+          entries = Array.from(existingMap.values());
+        }
+        const restoredCount = pendingImportEntries.length;
+        pendingImportEntries = null;
+        saveEntries();
+        renderCalendar();
+        renderArchive();
+        updateBackupCount();
+        byId('modal-restore-confirm')?.classList.add('hidden');
+        byId('modal-backup')?.classList.add('hidden');
+        showToast(`${restoredCount}개의 기록을 복원했습니다`);
+      }
+
+      function loadEntries() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) return parsed;
+          }
+        } catch (e) {}
+        return DEFAULT_ENTRIES.slice();
+      }
+
+      function saveEntries() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        } catch (e) {}
+      }
+
+      function showScreen(screenId) {
+        document.querySelectorAll('.app-screen').forEach(el => {
+          el.classList.toggle('active', el.id === screenId);
+        });
+      }
+
+      function rollYear(nextYear) {
+        if (!nextYear || nextYear === currentYear) return;
+        const container = byId('header-year');
+        if (!container) return;
+        const oldEl = container.querySelector('.year-digit');
+        const dir = nextYear > currentYear ? -1 : 1;
+        currentYear = nextYear;
+
+        const newEl = document.createElement('span');
+        newEl.className = 'year-digit';
+        newEl.textContent = nextYear;
+        newEl.style.transform = `translateY(${dir * -100}%)`;
+        newEl.style.opacity = '0';
+        container.appendChild(newEl);
+
+        requestAnimationFrame(() => {
+          if (oldEl) {
+            oldEl.style.transform = `translateY(${dir * 100}%)`;
+            oldEl.style.opacity = '0';
+          }
+          newEl.style.transform = 'translateY(0%)';
+          newEl.style.opacity = '1';
+        });
+
+        setTimeout(() => {
+          if (oldEl && oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+        }, 420);
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderCalendar() {
+        const grid = byId('calendar-grid');
+        if (!grid) return;
+
+        entries.sort((a, b) => {
+          if (b.year !== a.year) return b.year - a.year;
+          return (b.date || '').localeCompare(a.date || '');
+        });
+
+        if (entries.length === 0) {
+          currentYear = new Date().getFullYear();
+          const yrEl = byId('header-year');
+          if (yrEl) yrEl.innerHTML = `<span class="year-digit">${currentYear}</span>`;
+          grid.innerHTML = `
+            <div class="col-span-3 border-r-0 px-6 py-24 flex flex-col items-center justify-center text-center bg-white">
+              <p class="text-[12px] font-bold uppercase tracking-[0.12em] text-[#111111] mb-2">NO RECORDS YET</p>
+              <p class="text-[13px] leading-[1.6] text-[#666666]">우측 상단의 <strong class="text-[#111111]">+</strong> 버튼을 눌러<br/>첫 번째 기록을 남겨보세요.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const yrEl = byId('header-year');
+        if (yrEl && entries[0].year) {
+          currentYear = entries[0].year;
+          yrEl.innerHTML = `<span class="year-digit">${currentYear}</span>`;
+        }
+
+        grid.innerHTML = entries.map((item, idx) => {
+          const isRightEdge = (idx % 3 === 2) ? 'grid-cell-right-edge' : '';
+          const photoHtml = item.photo
+            ? `<img src="${item.photo}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover transition duration-500 group-hover:scale-105" />`
+            : `<div class="w-full h-full bg-[#F5F5F5] flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-[#999999]">NO IMG</div>`;
+          return `
+            <div data-id="${item.id}" data-year="${item.year}" class="record-cell group relative flex flex-col bg-white cursor-pointer ${isRightEdge}">
+              <div class="px-2 pt-2.5 pb-1.5 min-h-[42px] flex flex-col justify-between">
+                <p class="text-[9.5px] font-bold uppercase leading-[1.15] tracking-[-0.01em] text-[#111111] line-clamp-2">${escapeHtml(item.title)}</p>
+              </div>
+              <div class="px-2 pb-1 flex items-center justify-between">
+                <span class="w-3.5 h-3.5 rounded-full bg-[#111111] text-white text-[7px] font-bold flex items-center justify-center">N</span>
+                <span class="text-[15px] font-normal tracking-[-0.03em] text-[#111111] tabular-nums leading-none">${escapeHtml(item.date)}</span>
+              </div>
+              <div class="w-full aspect-square overflow-hidden bg-[#F4F4F4]">
+                ${photoHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.record-cell').forEach(cell => {
+          cell.addEventListener('click', () => openDetail(cell.dataset.id));
+        });
+      }
+
+      function openDetail(id, flipDir = null) {
+        const idx = entries.findIndex(e => e.id === id);
+        if (idx === -1) return;
+        const item = entries[idx];
+        activeEntryId = id;
+
+        const dateLabel = byId('detail-date-label');
+        if (dateLabel) dateLabel.textContent = `${item.year} · ${item.date}`;
+
+        const card = byId('detail-page-card');
+        if (!card) return;
+
+        const displayNo = String(entries.length - idx).padStart(2, '0');
+        const photoHtml = item.photo
+          ? `<img src="${item.photo}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" />`
+          : `<div class="w-full h-full bg-[#F5F5F5] flex items-center justify-center text-[11px] font-bold uppercase tracking-widest text-[#999999]">NO PHOTO</div>`;
+
+        card.innerHTML = `
+          <div class="w-full flex-1 flex flex-col bg-white">
+            <div class="pb-4 border-b border-[#111111]">
+              <h2 class="text-[28px] font-black uppercase leading-[1.08] tracking-[-0.03em] text-[#111111]">${escapeHtml(item.title)}</h2>
+            </div>
+            <div class="w-full aspect-[4/3] bg-[#F5F5F5] overflow-hidden border-b border-[#111111]">
+              ${photoHtml}
+            </div>
+            <div class="flex items-center justify-between py-2.5 border-b border-[#111111] text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111]">
+              <span>NO. ${displayNo}</span>
+              <span class="tabular-nums">${item.year}.${escapeHtml(item.date)}</span>
+            </div>
+            <div class="pt-5 pb-8 flex-1">
+              <p class="text-[14px] leading-[1.7] text-[#222222] whitespace-pre-line">${escapeHtml(item.body)}</p>
+            </div>
+          </div>
+        `;
+
+        card.classList.remove('page-enter-next', 'page-enter-prev');
+        if (flipDir === 'next' || flipDir === 'prev') {
+          card.classList.add('visible');
+          void card.offsetWidth;
+          card.classList.add(flipDir === 'next' ? 'page-enter-next' : 'page-enter-prev');
+        } else {
+          card.classList.remove('visible');
+          showScreen('screen-detail');
+          requestAnimationFrame(() => card.classList.add('visible'));
+        }
+      }
+
+      function stepDetail(delta) {
+        const idx = entries.findIndex(e => e.id === activeEntryId);
+        if (idx === -1) return;
+        const nextIdx = idx + delta;
+        if (nextIdx < 0 || nextIdx >= entries.length) return;
+        openDetail(entries[nextIdx].id, delta > 0 ? 'next' : 'prev');
+      }
+
+      function renderArchive() {
+        const list = byId('archive-list');
+        if (!list) return;
+        const years = [...new Set(entries.map(e => e.year))].sort((a, b) => b - a);
+        const countEl = byId('archive-count');
+        if (countEl) countEl.textContent = String(years.length).padStart(2, '0');
+
+        if (years.length === 0) {
+          list.innerHTML = `
+            <div class="col-span-2 py-24 flex flex-col items-center justify-center text-center">
+              <p class="text-[12px] font-bold uppercase tracking-[0.12em] text-[#111111] mb-2">EMPTY ARCHIVE</p>
+              <p class="text-[13px] text-[#666666]">기록이 쌓이면 연도별 매거진이 생성됩니다.</p>
+            </div>
+          `;
+          return;
+        }
+
+        list.innerHTML = years.map(yr => {
+          const yearItems = entries.filter(e => e.year === yr);
+          const cover = yearItems.find(e => e.photo) || yearItems[0];
+          const coverImg = cover && cover.photo
+            ? `<img src="${cover.photo}" alt="${yr}" class="w-full h-full object-cover" />`
+            : `<div class="w-full h-full bg-[#F5F5F5]"></div>`;
+          return `
+            <div data-year="${yr}" class="mag-book bg-white border border-[#111111] aspect-[3/4] flex flex-col cursor-pointer overflow-hidden">
+              <div class="px-3 pt-3 pb-2 border-b border-[#111111] flex items-baseline justify-between">
+                <span class="text-[18px] font-black tracking-[-0.03em] leading-none">${yr}</span>
+                <span class="text-[9px] font-bold uppercase tracking-wider text-[#666666]">${yearItems.length} REC</span>
+              </div>
+              <div class="flex-1 overflow-hidden bg-[#F5F5F5]">
+                ${coverImg}
+              </div>
+              <div class="px-3 py-2 border-t border-[#111111] flex items-center justify-between text-[9px] font-bold uppercase tracking-[0.1em]">
+                <span>NIYA</span>
+                <span>ISSUE</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.mag-book').forEach(book => {
+          book.addEventListener('click', () => openReader(Number(book.dataset.year)));
+        });
+      }
+
+      function openReader(year) {
+        readerYear = year;
+        const yearEntries = entries.filter(e => e.year === year).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        readerPages = [{ type: 'cover', year, count: yearEntries.length, photo: (yearEntries.find(e => e.photo) || {}).photo || '' }];
+        yearEntries.forEach((item, i) => {
+          readerPages.push({ type: 'entry', item, no: String(i + 1).padStart(2, '0') });
+        });
+        readerIndex = 0;
+
+        const titleEl = byId('reader-title-label');
+        if (titleEl) titleEl.textContent = `ISSUE ${year}`;
+        renderReaderPage(null);
+        showScreen('screen-reader');
+      }
+
+      function renderReaderPage(flipDir) {
+        const pageEl = byId('reader-page');
+        if (!pageEl || !readerPages.length) return;
+        const page = readerPages[readerIndex];
+
+        const ind = byId('reader-page-indicator');
+        if (ind) ind.textContent = `${readerIndex + 1} / ${readerPages.length}`;
+        const prog = byId('reader-progress');
+        if (prog) prog.style.width = `${((readerIndex + 1) / readerPages.length) * 100}%`;
+
+        if (page.type === 'cover') {
+          const coverImg = page.photo
+            ? `<img src="${page.photo}" alt="${page.year}" class="w-full h-full object-cover" />`
+            : `<div class="w-full h-full bg-[#F5F5F5]"></div>`;
+          pageEl.innerHTML = `
+            <div class="w-full h-full flex flex-col bg-white">
+              <div class="p-5 border-b border-[#111111]">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#666666] mb-1">ANNUAL EDITION</p>
+                <h2 class="text-[40px] font-black tracking-[-0.04em] leading-none text-[#111111]">${page.year}</h2>
+              </div>
+              <div class="flex-1 overflow-hidden bg-[#F5F5F5]">${coverImg}</div>
+              <div class="px-5 py-3 border-t border-[#111111] flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.1em]">
+                <span>NIYA RECORD</span>
+                <span>${page.count} ENTRIES</span>
+              </div>
+            </div>
+          `;
+        } else {
+          const item = page.item;
+          const photoHtml = item.photo
+            ? `<img src="${item.photo}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover" />`
+            : `<div class="w-full h-full bg-[#F5F5F5] flex items-center justify-center text-[10px] font-bold uppercase tracking-widest text-[#999999]">NO PHOTO</div>`;
+          pageEl.innerHTML = `
+            <div class="w-full h-full flex flex-col bg-white overflow-y-auto no-scrollbar p-4">
+              <div class="pb-3 border-b border-[#111111]">
+                <h3 class="text-[22px] font-black uppercase leading-[1.1] tracking-[-0.03em] text-[#111111]">${escapeHtml(item.title)}</h3>
+              </div>
+              <div class="w-full aspect-[4/3] bg-[#F5F5F5] overflow-hidden border-b border-[#111111] shrink-0">
+                ${photoHtml}
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-[#111111] text-[10px] font-bold uppercase tracking-[0.08em] text-[#111111] shrink-0">
+                <span>NO. ${page.no}</span>
+                <span class="tabular-nums">${item.year}.${escapeHtml(item.date)}</span>
+              </div>
+              <div class="pt-4 pb-4 flex-1">
+                <p class="text-[13px] leading-[1.65] text-[#222222] whitespace-pre-line">${escapeHtml(item.body)}</p>
+              </div>
+            </div>
+          `;
+        }
+
+        pageEl.classList.remove('page-enter-next', 'page-enter-prev');
+        if (flipDir === 'next' || flipDir === 'prev') {
+          void pageEl.offsetWidth;
+          pageEl.classList.add(flipDir === 'next' ? 'page-enter-next' : 'page-enter-prev');
+        }
+      }
+
+      function stepReader(delta) {
+        const nextIdx = readerIndex + delta;
+        if (nextIdx < 0 || nextIdx >= readerPages.length) return;
+        readerIndex = nextIdx;
+        renderReaderPage(delta > 0 ? 'next' : 'prev');
+      }
+
+      function openEditor(mode, id = null) {
+        editorMode = mode;
+        const delBtn = byId('btn-editor-delete');
+        const preview = byId('editor-photo-preview');
+        const placeholder = byId('editor-photo-placeholder');
+        const hint = byId('editor-photo-change-hint');
+
+        const now = new Date();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+
+        if (mode === 'edit' && id) {
+          const item = entries.find(e => e.id === id);
+          if (!item) return;
+          activeEntryId = id;
+          byId('input-year').value = item.year;
+          byId('input-date').value = item.date;
+          byId('input-title').value = item.title;
+          byId('input-body').value = item.body;
+          currentPhotoData = item.photo || '';
+          if (delBtn) delBtn.classList.remove('hidden');
+        } else {
+          activeEntryId = null;
+          byId('input-year').value = now.getFullYear();
+          byId('input-date').value = `${mm}.${dd}`;
+          byId('input-title').value = '';
+          byId('input-body').value = '';
+          currentPhotoData = '';
+          if (delBtn) delBtn.classList.add('hidden');
+        }
+
+        if (currentPhotoData) {
+          preview.src = currentPhotoData;
+          preview.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+          hint.classList.remove('hidden');
+        } else {
+          preview.src = '';
+          preview.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+          hint.classList.add('hidden');
+        }
+
+        showScreen('screen-editor');
+      }
+
+      function bindYearScrollSync() {
+        const scroller = byId('calendar-scroll');
+        if (!scroller) return;
+        scroller.addEventListener('scroll', () => {
+          const cells = scroller.querySelectorAll('.record-cell');
+          const topBound = scroller.getBoundingClientRect().top + 40;
+          for (const cell of cells) {
+            const rect = cell.getBoundingClientRect();
+            if (rect.bottom > topBound) {
+              const yr = Number(cell.dataset.year);
+              if (yr && yr !== currentYear) rollYear(yr);
+              break;
+            }
+          }
+        }, { passive: true });
+      }
+
+      function bindSwipe(el, onLeft, onRight) {
+        if (!el) return;
+        let startX = 0;
+        let startY = 0;
+        el.addEventListener('touchstart', (e) => {
+          if (!e.touches.length) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+        }, { passive: true });
+        el.addEventListener('touchend', (e) => {
+          if (!e.changedTouches.length) return;
+          const dx = e.changedTouches[0].clientX - startX;
+          const dy = e.changedTouches[0].clientY - startY;
+          if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (dx < 0) onLeft();
+            else onRight();
+          }
+        }, { passive: true });
+      }
+
+      function bindEvents() {
+        byId('btn-open-backup')?.addEventListener('click', () => {
+          updateBackupCount();
+          byId('modal-backup')?.classList.remove('hidden');
+        });
+        byId('btn-backup-close')?.addEventListener('click', () => {
+          byId('modal-backup')?.classList.add('hidden');
+        });
+        byId('modal-backup')?.addEventListener('click', (e) => {
+          if (e.target === byId('modal-backup')) byId('modal-backup').classList.add('hidden');
+        });
+        byId('btn-export-json')?.addEventListener('click', exportBackup);
+        byId('btn-import-json')?.addEventListener('click', () => {
+          const fileInput = byId('input-import-file');
+          if (fileInput) {
+            fileInput.value = '';
+            fileInput.click();
+          }
+        });
+        byId('input-import-file')?.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.entries) ? parsed.entries : null);
+              if (!list) {
+                showToast('올바른 백업 파일이 아닙니다');
+                return;
+              }
+              pendingImportEntries = list.filter(item => item && typeof item === 'object' && item.title);
+              const msgEl = byId('restore-confirm-text');
+              if (msgEl) msgEl.textContent = `파일에서 ${pendingImportEntries.length}개의 기록을 찾았습니다. 어떻게 적용할까요?`;
+              byId('modal-restore-confirm')?.classList.remove('hidden');
+            } catch (err) {
+              showToast('파일을 읽을 수 없습니다');
+            }
+          };
+          reader.readAsText(file);
+        });
+        byId('btn-restore-merge')?.addEventListener('click', () => applyImport('merge'));
+        byId('btn-restore-replace')?.addEventListener('click', () => applyImport('replace'));
+        byId('btn-restore-cancel')?.addEventListener('click', () => {
+          pendingImportEntries = null;
+          byId('modal-restore-confirm')?.classList.add('hidden');
+        });
+        byId('btn-add-record')?.addEventListener('click', () => openEditor('create'));
+        byId('btn-open-archive')?.addEventListener('click', () => {
+          renderArchive();
+          showScreen('screen-archive');
+        });
+        byId('btn-archive-back')?.addEventListener('click', () => showScreen('screen-calendar'));
+        byId('btn-reader-back')?.addEventListener('click', () => {
+          renderArchive();
+          showScreen('screen-archive');
+        });
+        byId('btn-detail-back')?.addEventListener('click', () => showScreen('screen-calendar'));
+        byId('btn-detail-edit')?.addEventListener('click', () => {
+          if (activeEntryId) openEditor('edit', activeEntryId);
+        });
+        byId('btn-editor-close')?.addEventListener('click', () => {
+          if (editorMode === 'edit' && activeEntryId) showScreen('screen-detail');
+          else showScreen('screen-calendar');
+        });
+
+        byId('btn-editor-delete')?.addEventListener('click', () => {
+          if (!activeEntryId) return;
+          entries = entries.filter(e => e.id !== activeEntryId);
+          saveEntries();
+          renderCalendar();
+          showScreen('screen-calendar');
+        });
+
+        byId('input-photo-file')?.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            currentPhotoData = ev.target.result;
+            const preview = byId('editor-photo-preview');
+            preview.src = currentPhotoData;
+            preview.classList.remove('hidden');
+            byId('editor-photo-placeholder').classList.add('hidden');
+            byId('editor-photo-change-hint').classList.remove('hidden');
+          };
+          reader.readAsDataURL(file);
+        });
+
+        byId('editor-form')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const year = Number(byId('input-year').value) || new Date().getFullYear();
+          const date = (byId('input-date').value || '').trim() || '01.01';
+          const title = (byId('input-title').value || '').trim();
+          const body = (byId('input-body').value || '').trim();
+          if (!title) return;
+
+          if (editorMode === 'edit' && activeEntryId) {
+            const idx = entries.findIndex(item => item.id === activeEntryId);
+            if (idx !== -1) {
+              entries[idx] = { ...entries[idx], year, date, title, body, photo: currentPhotoData };
+            }
+            saveEntries();
+            renderCalendar();
+            openDetail(activeEntryId);
+          } else {
+            const newItem = {
+              id: 'rec_' + Date.now(),
+              year,
+              date,
+              title,
+              body,
+              photo: currentPhotoData
+            };
+            entries.unshift(newItem);
+            saveEntries();
+            renderCalendar();
+            showScreen('screen-calendar');
+          }
+        });
+
+        bindSwipe(byId('detail-canvas'), () => stepDetail(1), () => stepDetail(-1));
+        bindSwipe(byId('reader-stage'), () => stepReader(1), () => stepReader(-1));
+        bindYearScrollSync();
+      }
+
+      renderCalendar();
+      bindEvents();
+    })();
+  </script>
+</body>
+</html>
+```
